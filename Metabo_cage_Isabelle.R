@@ -12,21 +12,22 @@ library(nlme)
 
 nbcore <- parallel::detectCores()
 # manual_remove <- c(29, 30)
+# manual_remove <- c(61, 62)
 
 # load tables #####
-# FileList <- tk_choose.files()
-FileList <- c(
-  "~/Desktop/test/Round123/26082026.csv",
-  "~/Desktop/test/Round123/07042026.csv",
-  "~/Desktop/test/Round123/20042026.csv",
-  "~/Desktop/test/Round123/19032026.csv",
-  "~/Desktop/test/Round123/19082026.csv",
-  "~/Desktop/test/Round123/06052025.csv",
-  "~/Desktop/test/Round123/22042025.csv",
-  "~/Desktop/test/Round123/13052025.csv",
-  "~/Desktop/test/Round123/29042025.csv",
-  "~/Desktop/test/Round123/11032026.csv"
-)
+FileList <- tk_choose.files()
+# FileList <- c(
+#   "~/Desktop/test/Round123/26082026.csv",
+#   "~/Desktop/test/Round123/07042026.csv",
+#   "~/Desktop/test/Round123/20042026.csv",
+#   "~/Desktop/test/Round123/19032026.csv",
+#   "~/Desktop/test/Round123/19082026.csv",
+#   "~/Desktop/test/Round123/06052025.csv",
+#   "~/Desktop/test/Round123/22042025.csv",
+#   "~/Desktop/test/Round123/13052025.csv",
+#   "~/Desktop/test/Round123/29042025.csv",
+#   "~/Desktop/test/Round123/11032026.csv"
+# )
 # Injections ####
 # inj_time <- list(dmy_hm("27-10-2025 17:40"),dmy_hm("27-10-2025 17:40"),dmy_hm("27-10-2025 17:40"),dmy_hm("27-10-2025 17:46"),
 #                  dmy_hm("27-10-2025 17:47"),dmy_hm("27-10-2025 17:47"),dmy_hm("27-10-2025 17:47"),dmy_hm("27-10-2025 17:47"),
@@ -64,6 +65,10 @@ RawMetaboData <- sapply(FileList, function(File){
 RawMetaFull <- new("RawMetaboData")
 RawMetaFull@header <- do.call("rbind", lapply(RawMetaboData, function(data) data@header))
 RawMetaFull@data <- do.call("rbind", lapply(RawMetaboData, function(data) data@data))
+
+## Filter raw cage ####
+RawMetaFull@data <- RawMetaFull@data %>% filter(!(OriginFile == "20042026.csv" & Box %in% c(5,6)))
+
 ## Combine annotation
 if (any(duplicated(RawMetaFull@header$`Animal No.`))){
   RawMetaFull@header <- RawMetaFull@header %>% mutate(Animal_old = `Animal No.`, `Animal No.` = row_number())
