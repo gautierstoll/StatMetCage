@@ -65,7 +65,11 @@ setMethod(f="initialize",
               DataDF = as.data.frame(do.call("rbind",DataTable))
               colnames(DataDF) = strsplit(Data[tmpFirst],sepCSV)[[1]]
               for (index in (1:length(DataDF[1,]))) {DataDF[,index] = as.character(DataDF[,index])}
-              .Object@data = DataDF %>% as_tibble %>% mutate(OriginDate = .Object@Date)
+              .Object@data = DataDF %>% as_tibble %>%
+                mutate(OriginTreat = .Object@header[match(.$`Animal No.`, .Object@header$`Animal No.`),4],
+                       OriginDate = .Object@Date,
+                       OriginPath = fileName,
+                       OriginFile = str_split_1(fileName, "/")[length(str_split_1(fileName, "/"))])
               .Object@header <- .Object@header %>% as_tibble %>% mutate_at(3, function(x) as.numeric(gsub(",",".", x))) %>% mutate(Date = DataDF[1,1], Time = DataDF[1,2])
             }
             return(.Object)
