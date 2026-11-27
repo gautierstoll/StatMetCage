@@ -66,32 +66,39 @@ RawMetaFull <- new("RawMetaboData")
 RawMetaFull@header <- do.call("rbind", lapply(RawMetaboData, function(data) data@header))
 RawMetaFull@data <- do.call("rbind", lapply(RawMetaboData, function(data) data@data))
 
-## Filter raw cage ####
-RawMetaFull@data <- RawMetaFull@data %>% filter(!(OriginFile == "20042026.csv" & Box %in% c(5,6)))
+# ## Filter raw cage ####
+# RawMetaFull@header <- RawMetaFull@header %>% filter(!(OriginFile == "20042026.csv" & Box %in% c(5,6)))
+# RawMetaFull@data <- RawMetaFull@data %>% filter(!(OriginFile == "20042026.csv" & Box %in% c(5,6)))
 
 ## Combine annotation
 if (any(duplicated(RawMetaFull@header$`Animal No.`))){
   RawMetaFull@header <- RawMetaFull@header %>% mutate(Animal_old = `Animal No.`, `Animal No.` = row_number())
-  RawMetaFull@data <- RawMetaFull@data %>% mutate(Animal_old = `Animal No.`, `Animal No.` = as.factor(paste(OriginDate, `Animal No.`)))
-  levels(RawMetaFull@data$`Animal No.`) <- seq(1:length(levels(RawMetaFull@data$`Animal No.`)))
+  RawMetaFull@data <- RawMetaFull@data %>% merge(x = RawMetaFull@header,
+                                                 by.y = c("OriginPath", "OriginFile", "Box", "Animal No."),
+                                                 by.x = c("OriginPath", "OriginFile", "Box", "Animal_old"))
+  # RawMetaFull@data <- RawMetaFull@data %>% mutate(Animal_old = `Animal No.`, `Animal No.` = as.factor(paste(OriginDate, `Animal No.`)))
+  # levels(RawMetaFull@data$`Animal No.`) <- seq(1:length(levels(RawMetaFull@data$`Animal No.`)))
 }
 
 
 
-RawMetaFull@data = RawMetaFull@data %>% mutate_at(vars(!contains("Date") & !contains("Time")), function(x) as.numeric(gsub(",",".",x)))
+RawMetaFull@data = RawMetaFull@data %>%
+  mutate_at(vars(!contains("Date") & !contains("Time") & !starts_with("Origin") & !starts_with("Text")), function(x) as.numeric(gsub(",",".",x)))
 RawMetaFull@data <- RawMetaFull@data %>%
   group_by(`Animal No.`) %>%
   mutate(deltaDrink = if("Drink" %in% names(.)){Drink - lag(Drink)}) %>%
   mutate(deltaFeed = if("Feed" %in% names(.)) {Feed - lag(Feed)})
 
 ## extract annotation table from tables
-colnames(RawMetaFull@header) <- c("Box","Animal","Weight","Treat","Text2","Text3", "Date", "Time")
+colnames(RawMetaFull@header) <- c("Box","Animal","Weight","Treat","Text2","Text3", "Date", "Time", "OriginPath","OriginFile","Animal_old")
 AnnotFull = RawMetaFull@header
 
 
 ## Define fields of interest
-FieldsOfInterest = names(RawMetaFull@data)[c(1,2,14,17,20,21,40,41,24:39)]
-FieldsOfInterest <- c(FieldsOfInterest,"deltaFeed","deltaDrink")
+# FieldsOfInterest = names(RawMetaFull@data)[c(14,17,20,21,40,41,24:39)]
+# FieldsOfInterest <- c("Date","Time",FieldsOfInterest,"deltaFeed","deltaDrink")
+FieldsOfInterest <- c("Date","Time","VO2(1)","VCO2(1)", "RER", "H(1)", "Drink", "Feed", "XT+YT", "XT", "XA", "XF", "YT", "YA", "YF", "CenT", "CenA",   
+                      "CenF", "PerT", "PerA", "PerF", "DistK", "DistD", "Speed","deltaFeed","deltaDrink")
 
 ## Instanciate an analysis object
 AnalysisFull = new("AnalysisMetaboData",rawData = RawMetaFull,
@@ -110,7 +117,7 @@ metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Anim
 AnalysisFull_filter <- AnalysisFull
 
 # automatic filter 
-mice_rm <- AnalysisFull_filter@data %>% group_by(`Animal No.`, Treat) %>% summarize(Feed = max(Feed))
+mice_rm <- AnalysisFull_filter@data %>% ungroup() %>% summarize(Feed = max(Feed), .by = c(`Animal No.`, Treat))
 mice_rm <- subset(mice_rm, mice_rm$Feed < min((mice_rm %>% filter(Treat == "ct"))$Feed))$`Animal No.`
 
 if(exists("manual_remove") && length(manual_remove) !=0){mice_rm <- c(mice_rm, manual_remove)}
@@ -126,6 +133,7 @@ AnalysisFull_filter@data <- subset(AnalysisFull_filter@data, subset = !(`Animal 
 metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
 # try(metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel"))
 
+ACP.data <- AnalysisFull_filter@data %>% pivot_wider(names_from = RelDay, values_from = FieldsOfInterest)
 
 # cl <- makeCluster(24)
 # registerDoParallel(cl)
@@ -143,13 +151,21 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
                     group = "Treat",hourWin = c(19,7),timWind=c(0,0.5),control = "ct",
                     cumul = ifelse((Field == "Feed") | (Field == "Drink"), TRUE,FALSE))
   
+  AUC_summary <- AnalysisFull_filter@data %>% ungroup() %>%
+    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(`Animal No.`, Treat))
   
-  AUC_summary <- AnalysisFull_filter@data %>%
-    group_by(`Animal No.`, Treat) %>%
-    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE)) %>%
-    ungroup() %>%
+  gg <- ggplot(AUC_summary, aes(x = Treat,  y= AUC, colour =  Treat))+
+    geom_boxplot(outliers = FALSE)+
+    geom_point()+
+    ggtitle(Field)+
+    theme_bw()
+  
+  print(gg)
+  
+  AUC_summary <- AnalysisFull_filter@data %>% ungroup() %>%
+    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(`Animal No.`, Treat)) %>%
     rstatix::dunn_test(AUC ~ Treat, p.adjust.method = "fdr")
-  
+
   sink("AUC_results.txt", append = TRUE )
   print(Field)
   print(AUC_summary)
@@ -171,13 +187,13 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
   # anova(lme_summary, lme_summary2)
   # summary(lme_summary)
   
-  test <- AnalysisFull_filter@data %>% select("Animal","RelDay",Field) %>%
-    pivot_wider(names_from = RelDay, values_from = Field)
-  
+  # test <- AnalysisFull_filter@data %>% select("Animal","RelDay",Field) %>%
+  #   pivot_wider(names_from = RelDay, values_from = Field)
+
   AUC_test <- statmod::compareGrowthCurves(as.factor((AnalysisFull_filter@data %>% aggregate(as.formula("Treat ~ `Animal No.`"), unique))$"Treat"),
                                            test[,-c(1,2)], nsim = 50)
- 
-  
+
+
   sink("GrowthCurveCompare.txt", append = TRUE)
   print(Field)
   print(AUC_test)
