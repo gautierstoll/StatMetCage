@@ -41,8 +41,6 @@ setMethod(f="initialize",
           signature = "RawMetaboData",
           definition = function(.Object,fileName,sepCSV = ";"){
             if (missingArg(fileName)){
-              .Object@Date = lubridate::NA_Date_
-              .Object@Batch = NA_character_
               .Object@Device = NA_character_
               .Object@data = data.frame(matrix(0,0,0))
               .Object@header = data.frame(matrix(0,0,0))
@@ -66,11 +64,15 @@ setMethod(f="initialize",
               colnames(DataDF) = strsplit(Data[tmpFirst],sepCSV)[[1]]
               for (index in (1:length(DataDF[1,]))) {DataDF[,index] = as.character(DataDF[,index])}
               .Object@data = DataDF %>% as_tibble %>%
-                mutate(OriginTreat = .Object@header[match(.$`Animal No.`, .Object@header$`Animal No.`),4],
+                mutate(OriginGroup = .Object@header[match(.$`Animal No.`, .Object@header$`Animal No.`),4],
                        OriginDate = .Object@Date,
                        OriginPath = fileName,
                        OriginFile = str_split_1(fileName, "/")[length(str_split_1(fileName, "/"))])
-              .Object@header <- .Object@header %>% as_tibble %>% mutate_at(3, function(x) as.numeric(gsub(",",".", x))) %>% mutate(Date = DataDF[1,1], Time = DataDF[1,2])
+              .Object@header <- .Object@header %>% as_tibble %>%
+                mutate_at(3, function(x) as.numeric(gsub(",",".", x))) %>%
+                mutate(Date.header = DataDF[1,1], Time.header = DataDF[1,2]) %>%
+                mutate(OriginPath = fileName,
+                       OriginFile = str_split_1(fileName, "/")[length(str_split_1(fileName, "/"))])
             }
             return(.Object)
           })
