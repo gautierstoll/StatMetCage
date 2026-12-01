@@ -112,7 +112,7 @@ time <- data.frame(AnalysisFull@data$MyTime, AnalysisFull@data$RelDay)
 print("Full Analysis")
 
 # metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel")
-metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
+# metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
 # try(metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel"))
 AnalysisFull_filter <- AnalysisFull
 
@@ -128,12 +128,12 @@ time_lim <- AnalysisFull@data %>%
   summarise(time = max(RelDay, na.rm = TRUE), .by = `Animal No.`) %>% select(time) %>% min()
 
 # filtered plot
-AnalysisFull_filter@data <- AnalysisFull_filter@data %>% filter(RelDay <= time_lim)
+AnalysisFull_filter@data <- AnalysisFull_filter@data %>% filter(RelDay <= time_lim & RelDay >= 5)
 AnalysisFull_filter@data <- subset(AnalysisFull_filter@data, subset = !(`Animal No.` %in% mice_rm))
-metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
+# metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
 # try(metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel"))
 
-ACP.data <- AnalysisFull_filter@data %>% pivot_wider(names_from = RelDay, values_from = FieldsOfInterest)
+# ACP.data <- AnalysisFull_filter@data %>% pivot_wider(names_from = RelDay, values_from = FieldsOfInterest)
 
 # cl <- makeCluster(24)
 # registerDoParallel(cl)
@@ -187,11 +187,11 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
   # anova(lme_summary, lme_summary2)
   # summary(lme_summary)
   
-  # test <- AnalysisFull_filter@data %>% select("Animal","RelDay",Field) %>%
-  #   pivot_wider(names_from = RelDay, values_from = Field)
+  AUC_matrix <- AnalysisFull_filter@data %>% select("Animal","RelDay",Field) %>%
+    pivot_wider(names_from = RelDay, values_from = Field)
 
   AUC_test <- statmod::compareGrowthCurves(as.factor((AnalysisFull_filter@data %>% aggregate(as.formula("Treat ~ `Animal No.`"), unique))$"Treat"),
-                                           test[,-c(1,2)], nsim = 50)
+                                           AUC_matrix[,-c(1,2)], nsim = 50)
 
 
   sink("GrowthCurveCompare.txt", append = TRUE)
@@ -199,7 +199,7 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
   print(AUC_test)
   sink()
   
-   # print(AUC_test)
+  # print(AUC_test)
   # AUC_value <- gridExtra::grid.table(AUC_test)
   AUC_value <- insight::export_table(AUC_test)
   
