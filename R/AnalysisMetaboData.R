@@ -43,52 +43,54 @@ setMethod(f="initialize",
             if (class(rawData) != "RawMetaboData"){stop("Input is not RawMetaboData")}
             rawCol = c(date,time,animal,obs)
             if (length(setdiff(rawCol,names(rawData@data))) > 0){stop("Cannot find ",setdiff(rawCol,names(rawData@data)))}
-            rawData4A = rawData@data[order(rawData@data[[animal]]),]
-            dataDF = rawData4A[c(animal,obs)]
-            dataDF$MyTime =  lubridate::dmy_hms(paste(unlist(rawData4A[date])," ",unlist(rawData4A[time]),":00",sep=""))
+            dataDF = rawData@data[order(rawData@data[[animal]]),]
+            # dataDF = dataDF[c(animal,obs, "RelDay")]
             
-            # dataDF$RelDay = unlist(by(dataDF,dataDF[[animal]], ## double [  create a vector
-            #                            function(SData){return((unclass(SData$MyTime) - unclass(SData$MyTime)[1])/(24*3600))}))
+            # dataDF$MyTime = lubridate::dmy_hms(paste(unlist(dataDF[date])," ",unlist(dataDF[time]),":00",sep=""))
+            dataDF <- dataDF %>% mutate(MyTime = lubridate::dmy_hm(paste(get(date),get(time))))
+            # dataDF <- dataDF %>% group_by(get(animal)) %>% mutate(RelDay = unclass(MyTime - MyTime[1])/(24*3600))
             
-            dataDF <- dataDF %>% group_by(get(animal)) %>% mutate(RelDay = unclass(MyTime - MyTime[1])/(24*3600))
+            # dataDF$Sun = c("day","night")[as.integer((((unclass(dataDF$MyTime)/3600)%%24-actSwitchHour)/12)%%2)+1] ## same as activity
+            dataDF <- dataDF %>% rowwise() %>% mutate(Sun = ifelse(length(actSwitchHour) != 2,
+                                            ifelse(hour(MyTime) >= actSwitchHour[1] & hour(MyTime) < actSwitchHour[1]+12, "day", "night"),
+                                            ifelse(hour(MyTime) >= actSwitchHour[1] & hour(MyTime) < actSwitchHour[2],"day","night")
+                                            ))
             
-            dataDF$Sun = c("day","night")[as.integer((((unclass(dataDF$MyTime)/3600)%%24-actSwitchHour)/12)%%2)+1] ## same as activity
             dataDF$OscillActivity = sin((unclass(dataDF$MyTime)/3600-actSwitchHour)/12*pi)
-            
-            dataDF$SqRelDay = dataDF$RelDay^2
-            if (length(annotation)>0){
-              if (!is.element("Animal",names(annotation))){stop("No Animal column in annotation")}
-              if (!is.element("Date",names(annotation))){stop("No Date column in annotation")}
-              if (!is.element("Time",names(annotation))){stop("No Time column in annotation")}
-              if (!Reduce(f = "&",is.element(annotGroups,names(annotation)))){
-                stop("Mission group annotation columns in annotation")}
-              if (length(intersect(unique(unlist(dataDF[[animal]])),unique(annotation$Animal))) <
-                  length(unique(unlist(dataDF[[animal]])))) {stop("Missing animals in annotation")}
-              .Object@data = do.call(rbind,by(dataDF,dataDF[[animal]],function(subDF){
-                subAnimal = unique(unlist(subDF[[animal]]))
-                subAnnot <- annotation[which(annotation$Animal == subAnimal),]
-                # subAnnot4DF = as.data.frame(apply(subAnnot[1,!is.element(names(subAnnot),c("Animal","Date","Time"))],2,
-                                                  # function(x){rep(x,length(subDF[,1]))}),stringsAsFactors = F)
-                subAnnot4DF <- subAnnot
-                if (length(subAnnot[,1]) == 1){
-                  # for(nGr in setdiff(names(subAnnot4DF),annotGroups)){ subAnnot4DF[[nGr]] = as.numeric(unlist(subAnnot4DF[[nGr]]))}
-                } else {
-                  subAnnot$MyTime = lubridate::dmy_hm(paste(unlist(subAnnot$Date),unlist(subAnnot$Time),sep=" "))
-                  subAnnot$RelDay = unclass(subAnnot$MyTime) - unclass(subDF$MyTime[1])
-                  for(nGr in setdiff(names(subAnnot4DF),annotGroups)){
-                    subAnnot4DF[[nGr]] = spline(subAnnot$RelDay,unlist(subAnnot[[nGr]]),xout = subDF$RelDay)$y
-                    }
-                }
-                names(subAnnot4DF) = lapply(names(subAnnot4DF),function(name){
-                  if (is.element(name,names(subDF))) {return(paste(name,"annot",sep = "_"))}else(return(name))})
-                subDF <- subDF
-                subAnnot4DF <- subAnnot4DF
-                return(cbind(subDF,subAnnot4DF))}
-              ))
-              }
-            else {.Object@data = dataDF}
+            # dataDF$SqRelDay = dataDF$RelDay^2
+            # if (length(annotation)>0){
+            #   if (!is.element(animal,names(annotation))){stop("No Animal column in annotation")}
+            #   if (!is.element("Date",names(annotation))){stop("No Date column in annotation")}
+            #   if (!is.element("Time",names(annotation))){stop("No Time column in annotation")}
+            #   if (!Reduce(f = "&",is.element(annotGroups,names(annotation)))){
+            #     stop("Mission group annotation columns in annotation")}
+            #   
+            #   if (length(intersect(unique(unlist(dataDF[[animal]])),unique(annotation$Animal))) <
+            #       length(unique(unlist(dataDF[[animal]])))) {stop("Missing animals in annotation")}
+            #   .Object@data = do.call(rbind,by(dataDF,dataDF[[animal]],function(subDF){
+            #     subAnimal = unique(unlist(subDF[[animal]]))
+            #     subAnnot <- annotation[which(annotation$Animal == subAnimal),]
+            #    
+            #     subAnnot4DF <- subAnnot
+            #     if (length(subAnnot[,1]) == 1){
+            #       # for(nGr in setdiff(names(subAnnot4DF),annotGroups)){ subAnnot4DF[[nGr]] = as.numeric(unlist(subAnnot4DF[[nGr]]))}
+            #     } else {
+            #       subAnnot$MyTime = lubridate::dmy_hm(paste(unlist(subAnnot$Date),unlist(subAnnot$Time),sep=" "))
+            #       subAnnot$RelDay = unclass(subAnnot$MyTime) - unclass(subDF$MyTime[1])
+            #       for(nGr in setdiff(names(subAnnot4DF),annotGroups)){
+            #         subAnnot4DF[[nGr]] = spline(subAnnot$RelDay,unlist(subAnnot[[nGr]]),xout = subDF$RelDay)$y
+            #         }
+            #     }
+            #     names(subAnnot4DF) = lapply(names(subAnnot4DF),function(name){
+            #       if (is.element(name,names(subDF))) {return(paste(name,"annot",sep = "_"))}else(return(name))})
+            #     subDF <- subDF
+            #     subAnnot4DF <- subAnnot4DF
+            #     return(cbind(subDF,subAnnot4DF))}
+            #   ))
+            #   }
+            .Object@data = dataDF
             .Object@animal = animal
-            .Object@actSwitchHour = actSwitchHour 
+            .Object@actSwitchHour = actSwitchHour
             return(.Object)
           })
 
