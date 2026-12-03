@@ -68,7 +68,7 @@ setMethod(f="initialize",
               DataDF <- DataDF %>% as_tibble %>%
                 mutate_at(vars(-c(1:4)), ~gsub(",","\\.",.)) %>%
                 mutate_at(vars(-c(1:4)), ~suppressWarnings(as.numeric(.)))
-              DataDF <- merge(.Object@header %>% select(`Animal No.`, SMC_ID), DataDF, by = "Animal No.")
+              DataDF <- right_join(.Object@header %>% select(`Animal No.`, SMC_ID), DataDF, by = "Animal No.")
               .Object@data <- DataDF
             }
             return(.Object)
