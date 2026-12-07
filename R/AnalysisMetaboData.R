@@ -36,14 +36,15 @@ setMethod(f="initialize",
                                 date = "Date",
                                 time = "Time",
                                 actSwitchHour = 6,
-                                animal = "Animal No.",
+                                animal = "SMC_ID",
                                 obs = "VO2(3)",
                                 annotation = character(0),
                                 annotGroups = c("Group")){
             if (class(rawData) != "RawMetaboData"){stop("Input is not RawMetaboData")}
-            rawCol = c(date,time,animal,obs)
+            rawCol = c(date,time,animal,obs,"RelDay")
             if (length(setdiff(rawCol,names(rawData@data))) > 0){stop("Cannot find ",setdiff(rawCol,names(rawData@data)))}
             dataDF = rawData@data[order(rawData@data[[animal]]),]
+            dataDF <- left_join(dataDF, rawData@header, by = "SMC_ID")
             # dataDF = dataDF[c(animal,obs, "RelDay")]
             
             # dataDF$MyTime = lubridate::dmy_hms(paste(unlist(dataDF[date])," ",unlist(dataDF[time]),":00",sep=""))
@@ -136,7 +137,7 @@ setMethod(f="metaboRawPlot",
 
 setGeneric(
   name = "metaboRawPlot2",
-  def = function(x,observation,group = "Group",Time_scale = "RelDay",labels = NULL){standardGeneric("metaboRawPlot2")}
+  def = function(x,observation,group = "Group",Time_scale = "RelDay", animal = "SMC_ID",labels = TRUE){standardGeneric("metaboRawPlot2")}
 )
 
 
@@ -145,18 +146,19 @@ setGeneric(
 #' 
 #' @param group Group for coloring and/or mean/sd
 #' @param Time_scale column name of time scale 
-#' @param labels Labels
+#' @param animal Animal columns
+#' @param labels Boolean for now if we want show labels
 #' @export
 setMethod(f="metaboRawPlot2",
           signature = "AnalysisMetaboData",
-          definition = function(x,observation,group = "Group",Time_scale = "RelDay",labels = NULL){
+          definition = function(x,observation,group = "Group",Time_scale = "RelDay", animal = "SMC_ID", labels = TRUE){
             gg <- ggplot(x@data %>% filter(!is.na(get(observation))), aes(x = get(Time_scale), y = get(observation), color = get(group)))+
-              geom_line(alpha = 0.25, aes(group = `Animal No.`)) +
+              geom_line(alpha = 0.25, aes(group = get(animal))) +
               labs(x = Time_scale, y = observation, color = group) +
               ggtitle(observation) +
               theme_bw()+
               geom_smooth(method = "loess", formula = 'y ~ x', span = 0.05) +
-              if (!is.null(labels)) {geom_dl(aes(label = get(labels)), method = list(dl.trans(x = x + .2), "last.points"))}
+              if (labels) {geom_dl(aes(label = get(animal)), method = list(dl.trans(x = x + .2), "last.points"))}
             # Night square adding
             if ("Sun" %in% names(x@data) & Time_scale %in% names(x@data)){
               time_square <- x@data %>% filter(!is.na(get(observation)) & Sun == "night") %>% 
