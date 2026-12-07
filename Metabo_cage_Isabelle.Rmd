@@ -25,7 +25,7 @@ source("R/ResDailyMeanStatMetabo.R")
 # Statistical analysis package
 library(MKmisc)
 library(nlme)
-
+library(foreach)
 
 ```
 
@@ -113,51 +113,57 @@ FieldsOfInterest <- c("Date","Time","VO2(1)","VCO2(1)", "RER", "H(1)", "Drink", 
 AnalysisFull = new("AnalysisMetaboData",rawData = RawMetaFull, animal = "SMC_ID",
                    obs = FieldsOfInterest,annotation = RawMetaFull@header,
                    annotGroups = c("Treat"),actSwitchHour = 7)
-
 ```
 
 
+```{r Pre analysis}
 
-
-AnalysisFull@data <- AnalysisFull@data %>% mutate(UTC = dmy_hm(paste(Date, Time))) 
 # if(!is.null(inj_time)) {AnalysisFull@data <- AnalysisFull@data %>% mutate(UTC_rel = difftime(UTC, inj_time[`Animal No.`][[1]])/dminutes(x=5))}
 
-time <- data.frame(AnalysisFull@data$MyTime, AnalysisFull@data$RelDay)
+time <- data.frame(abs = AnalysisFull@data$MyTime, rel = AnalysisFull@data$RelDay, cycle = AnalysisFull@data$Sun)
 print("Full Analysis")
 
-# metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel")
-# metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
-# try(metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel"))
+# metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = SMC_ID, Time_scale = "UTC_rel")
+# metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = SMC_ID, Time_scale = "RelDay")
+# try(metaboRawPlot2(AnalysisFull, observation = "Feed", group = "Treat",label = SMC_ID, Time_scale = "UTC_rel"))
 AnalysisFull_filter <- AnalysisFull
 
 # automatic filter 
-mice_rm <- AnalysisFull_filter@data %>% ungroup() %>% summarize(Feed = max(Feed), .by = c(`Animal No.`, Treat))
-mice_rm <- subset(mice_rm, mice_rm$Feed < min((mice_rm %>% filter(Treat == "ct"))$Feed))$`Animal No.`
+mice_rm <- AnalysisFull_filter@data %>% ungroup() %>% summarize(Feed = max(Feed), .by = c(SMC_ID, Treat))
+mice_rm <- subset(mice_rm, mice_rm$Feed < min((mice_rm %>% filter(Treat == "ct"))$Feed))$SMC_ID
 
 if(exists("manual_remove") && length(manual_remove) !=0){mice_rm <- c(mice_rm, manual_remove)}
 
 time_lim <- AnalysisFull@data %>%
   ungroup() %>%
-  select(`Animal No.`, RelDay) %>%
-  summarise(time = max(RelDay, na.rm = TRUE), .by = `Animal No.`) %>% select(time) %>% min()
+  select(SMC_ID, RelDay) %>%
+  summarise(time = max(RelDay, na.rm = TRUE), .by = SMC_ID) %>%
+  select(time) %>%
+  as_vector() %>%
+  min()
 
 # filtered plot
-AnalysisFull_filter@data <- AnalysisFull_filter@data %>% filter(RelDay <= time_lim & RelDay >= 5)
-AnalysisFull_filter@data <- subset(AnalysisFull_filter@data, subset = !(`Animal No.` %in% mice_rm))
-# metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "RelDay")
+AnalysisFull_filter@data <- AnalysisFull_filter@data %>% filter(RelDay <= time_lim)
+AnalysisFull_filter@data <- subset(AnalysisFull_filter@data, subset = !(SMC_ID %in% mice_rm))
+# metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat", animal = "SMC_ID", Time_scale = "RelDay")
 # try(metaboRawPlot2(AnalysisFull_filter, observation = "Feed", group = "Treat",label = "Animal No.", Time_scale = "UTC_rel"))
 
 # ACP.data <- AnalysisFull_filter@data %>% pivot_wider(names_from = RelDay, values_from = FieldsOfInterest)
 
-# cl <- makeCluster(24)
-# registerDoParallel(cl)
+```
+
+
+```{r Analysis}
+library(doParallel)
+cl <- makeCluster(24)
+registerDoParallel(cl)
 
 
 # Run scripts in parallel
-result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 'directlabels', 'rstatix', 'ggpubr')) %do% {
+result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 'directlabels', 'rstatix', 'ggpubr', 'R/ResDailyMeanStatMetabo.R')) %dopar% {
   print(Field)
   
-  try(tmp1 <- metaboRawPlot2(AnalysisFull_filter, observation = Field, group = "Treat",label = "Animal No.", Time_scale = "RelDay"))
+  try(tmp1 <- metaboRawPlot2(AnalysisFull_filter, observation = Field, group = "Treat",animal = "SMC_ID", Time_scale = "RelDay"))
   # try(tmp2 <- metaboRawPlot2(AnalysisFull_filter, observation = Field, group = "Treat",label = "Animal No.", Time_scale = "UTC_rel"))
   
   
@@ -166,7 +172,7 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
                     cumul = ifelse((Field == "Feed") | (Field == "Drink"), TRUE,FALSE))
   
   AUC_summary <- AnalysisFull_filter@data %>% ungroup() %>%
-    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(`Animal No.`, Treat))
+    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(SMC_ID, Treat))
   
   gg <- ggplot(AUC_summary, aes(x = Treat,  y= AUC, colour =  Treat))+
     geom_boxplot(outliers = FALSE)+
@@ -177,7 +183,7 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
   print(gg)
   
   AUC_summary <- AnalysisFull_filter@data %>% ungroup() %>%
-    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(`Animal No.`, Treat)) %>%
+    summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(SMC_ID, Treat)) %>%
     rstatix::dunn_test(AUC ~ Treat, p.adjust.method = "fdr")
 
   sink("AUC_results.txt", append = TRUE )
@@ -201,10 +207,10 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
   # anova(lme_summary, lme_summary2)
   # summary(lme_summary)
   
-  AUC_matrix <- AnalysisFull_filter@data %>% select("Animal","RelDay",Field) %>%
+  AUC_matrix <- AnalysisFull_filter@data %>% select("SMC_ID","RelDay",Field) %>%
     pivot_wider(names_from = RelDay, values_from = Field)
 
-  AUC_test <- statmod::compareGrowthCurves(as.factor((AnalysisFull_filter@data %>% aggregate(as.formula("Treat ~ `Animal No.`"), unique))$"Treat"),
+  AUC_test <- statmod::compareGrowthCurves(as.factor((AnalysisFull_filter@data %>% aggregate(as.formula("Treat ~ SMC_ID"), unique))$"Treat"),
                                            AUC_matrix[,-c(1,2)], nsim = 50)
 
 
@@ -247,13 +253,18 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
 }
 
 # Cleanup
-# stopCluster(cl)
-# registerDoSEQ()  # Reset to sequential mode
+stopCluster(cl)
+registerDoSEQ()  # Reset to sequential mode
+
+```
 
 
+```{r Plotting}
 pdf(file=paste0(today(), "_", "ResFull_all_split","_filter_test",".pdf"), width = 12, height = 12)
 print(result)
 dev.off()
+
+```
 
 
 
