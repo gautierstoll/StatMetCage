@@ -52,12 +52,12 @@ print(FileList)
 
 
 
-```{r Result folder creation, root-dir }
+```{r Result folder creation, root-dir}
 Folder <- paste0(str_split(FileList[1], "/")[[1]][1:length(str_split(FileList[1], "/")[[1]])-1],collapse = "/")
 Folder_res <- paste0(Folder,"/Results_", format(now(), format = c("%Y-%m-%d_%H:%M:%S")))
 if(!dir.exists(Folder_res)) dir.create(Folder_res)
 # setwd(Folder_res)
-knitr::opts_knit$set(root.dir = '/tmp')
+knitr::opts_knit$set(root.dir = Folder_res)
 ```
 
 
@@ -261,7 +261,7 @@ registerDoSEQ()  # Reset to sequential mode
 
 
 ```{r Plotting}
-pdf(file=paste0(today(), "_", "ResFull_all_split","_filter_test",".pdf"), width = 12, height = 12)
+pdf(file=paste0(Folder_res, "/", today(), "_", "ResFull_all_split","_filter_test",".pdf"), width = 12, height = 12)
 print(result)
 dev.off()
 
