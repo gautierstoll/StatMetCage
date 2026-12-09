@@ -26,7 +26,7 @@ source("R/ResDailyMeanStatMetabo.R")
 library(MKmisc)
 library(nlme)
 library(foreach)
-
+library(knitr)
 ```
 
 
@@ -187,42 +187,31 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
     summarize(AUC = DescTools::AUC(RelDay, get(Field), na.rm = TRUE), .by = c(SMC_ID, Treat)) %>%
     rstatix::dunn_test(AUC ~ Treat, p.adjust.method = "fdr")
 
-  sink("AUC_results.txt", append = TRUE )
+  sink(paste0(Folder_res,"/AUC_results.txt"), append = TRUE)
   print(Field)
   print(AUC_summary)
   sink()
   
-  # test <- AnalysisFull_filter@data
-  # names(test)[1] <- "Animal"
-  # test %>% mutate_at(c("Animal"), factor)
-
-  # mod1 <- lm(Feed ~ RelDay * Animal, data = test, subset = Treat == "ct")
-  # mod2 <- lm(Feed ~ RelDay * Animal, data = test, subset = Treat == "dia")
-  # mod3 <- lm(Feed ~ RelDay * Animal, data = test, subset = Treat == "r07")
-  # 
-  # test %>% 
-  #   modelr::gather_residuals(Control = mod1, dia = mod2, r07 = mod3) %>% 
-  #   ggplot(aes(RelDay, resid, colour = model)) +
-  #   geom_line(alpha = 0.50)
-  # 
-  # anova(lme_summary, lme_summary2)
-  # summary(lme_summary)
+  
+  print(paste("AUC", Field))
+  print(AUC_summary)
   
   AUC_matrix <- AnalysisFull_filter@data %>% select("SMC_ID","RelDay",Field) %>%
     pivot_wider(names_from = RelDay, values_from = Field)
 
-  AUC_test <- statmod::compareGrowthCurves(as.factor((AnalysisFull_filter@data %>% aggregate(as.formula("Treat ~ SMC_ID"), unique))$"Treat"),
+  GCC_test <- statmod::compareGrowthCurves(as.factor((AnalysisFull_filter@data %>% aggregate(as.formula("Treat ~ SMC_ID"), unique))$"Treat"),
                                            AUC_matrix[,-c(1,2)], nsim = 50)
 
 
-  sink("GrowthCurveCompare.txt", append = TRUE)
+  sink(paste0(Folder_res,"/GrowthCurveCompare.txt"), append = TRUE)
   print(Field)
-  print(AUC_test)
+  print(GCC_test)
   sink()
   
-  # print(AUC_test)
-  # AUC_value <- gridExtra::grid.table(AUC_test)
-  AUC_value <- insight::export_table(AUC_test)
+  print(paste("GCC", Field))
+  print(GCC_test)
+  
+  GCC_value <- insight::export_table(GCC_test)
   
   tmp2 <- metaboDailyPlot2(x = tmpResDaily, mainTitle = paste(Field, "Complet"))
   
@@ -236,19 +225,7 @@ result <- foreach(Field = FieldsOfInterest[-c(1,2)], .packages = c('tidyverse', 
     theme_bw() +
     ggtitle(paste(Field, "mean by mouse"))
   
-  
-  # metaboDailyPlot(tmpResDaily,mainTitle = paste(Field," night",
-  #                                               "\npval_d=",format(summary(tmpResDaily@lmeRes)$tTable[2,5],digit=2),
-  #                                               ", pval_r=",format(summary(tmpResDaily@lmeRes)$tTable[3,5],digit=2)))
-  
-  # tmp <- tmpResDaily
-  # tmp@rawdata <- tmp@rawdata %>% filter(Sun == "night")
-  # tmp3 <- metaboDailyPlot2(x = tmp, mainTitle = paste(Field, "night"))
-  # 
-  # 
-  # tmp <- tmpResDaily
-  # tmp@rawdata <- tmp@rawdata %>% filter(Sun == "day")
-  # tmp4 <- metaboDailyPlot2(x = tmp, mainTitle = paste(Field, "day"))
+
   
   return(list(tmp1, tmp2, tmp3))
 }
@@ -258,13 +235,15 @@ stopCluster(cl)
 registerDoSEQ()  # Reset to sequential mode
 
 ```
+```{r Plot for report}
+print(result)
+```
 
 
-```{r Plotting}
+```{r Plotting, results='hide'}
 pdf(file=paste0(Folder_res, "/", today(), "_", "ResFull_all_split","_filter_test",".pdf"), width = 12, height = 12)
 print(result)
 dev.off()
-
 ```
 
 
